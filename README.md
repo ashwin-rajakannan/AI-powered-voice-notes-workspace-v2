@@ -11,6 +11,9 @@ A production-ready AI-powered voice note-taking application with rich text editi
 
 <img width="1200" alt="AI Voice Notes Workspace Demo" src="https://github.com/ashwin-rajakannan/AI-powered-voice-notes-workspace/assets/demo-screenshot.png">
 
+![simplescreenrecorder-2025-11-09_12 53 14-ezgif com-video-to-gif-converter](https://github.com/user-attachments/assets/d8642cd5-91ae-4e8a-aefb-8e6c24a0dcb8)
+
+
 **Try the live application**: Run locally at `http://127.0.0.1:5000` after installation
 
 > **Features Showcase**: Experience real-time voice transcription, rich text editing, intelligent voice commands, and professional export capabilities all in one seamless interface.
