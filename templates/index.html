@@ -1,0 +1,1704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="{{ url_for('static', filename='html2pdf.bundle.min.js') }}" onerror="this.onerror=null; this.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';"></script>
+    <script src="{{ url_for('static', filename='html-docx.js') }}"></script>
+    <link href="{{ url_for('static', filename='quill.snow.css') }}" rel="stylesheet">
+    <script src="{{ url_for('static', filename='quill.min.js') }}"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Voice Assistant - Note Taker</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
+    <!-- Updated: Search in content + Fixed shortcuts v2.0 -->
+    <style>
+        .symbol-btn {
+            background: #f4f6fa;
+            color: #1976d2;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px;
+            font-size: 1.1em;
+            margin-right: 0.2em;
+            padding: 0.2em 0.6em;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .symbol-btn:hover {
+            background: #e6f0ff;
+        }
+        body { font-family: Arial, sans-serif; margin: 2em; background: #f8f9fb; }
+        .instructions { background: #f0f0f0; padding: 1em; border-radius: 8px; margin-bottom: 1em; }
+        .notebook-container { display: flex; gap: 0; align-items: flex-start; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 12px #0001; background: #fff; }
+        .sidebar {
+            min-width: 260px;
+            background: #f4f6fa;
+            border-right: 1px solid #e0e0e0;
+            padding: 1.5em 1em 1em 1.2em;
+            height: 80vh;
+            box-sizing: border-box;
+        }
+        .sidebar h3 { margin-top: 0; font-size: 1.1em; color: #444; letter-spacing: 1px; }
+        .notes-list { list-style: none; padding: 0; margin: 0 0 1em 0; }
+        .note-list-item {
+            background: #fff;
+            border-radius: 6px;
+            margin-bottom: 0.5em;
+            padding: 0.7em 0.8em 0.6em 0.8em;
+            box-shadow: 0 1px 4px #0001;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: background 0.15s, box-shadow 0.15s;
+        }
+        .note-list-item.selected {
+            background: #e6f0ff;
+            box-shadow: 0 2px 8px #1976d233;
+        }
+        .note-list-item.search-match {
+            background: #ffeaea !important;
+            border-left: 4px solid #e53935 !important;
+            box-shadow: 0 2px 8px #e5393533;
+        }
+        .note-list-item.selected.search-match {
+            background: #ffe0e0 !important;
+            border-left: 4px solid #c62828 !important;
+        }
+        .note-list-item:hover { background: #f0f6ff; }
+        .note-title { font-weight: 500; color: #1976d2; margin-right: auto; }
+        .note-timestamp { font-size: 0.85em; color: #888; margin-left: 0.5em; }
+        .delete-btn {
+            background: none; border: none; color: #b00; font-size: 1.1em; margin-left: 0.7em; cursor: pointer;
+            padding: 0 0.2em;
+        }
+        .main-area {
+            flex: 1;
+            padding: 2em 2em 2em 2em;
+            background: #fff;
+            min-height: 80vh;
+        }
+        .note-box { margin-top: 1em; }
+        button { padding: 0.5em 1em; font-size: 1em; border-radius: 5px; border: 1px solid #1976d2; background: #1976d2; color: #fff; cursor: pointer; transition: background 0.15s; }
+        button:hover { background: #1256a3; }
+        #resetBtn, #pauseBtn, #continueBtn, #resumeBtn, #stopBtn { background: #fff; color: #1976d2; border: 1px solid #1976d2; }
+        #resetBtn:hover, #pauseBtn:hover, #continueBtn:hover, #resumeBtn:hover, #stopBtn:hover { background: #e6f0ff; }
+        #noteName { font-size: 1.1em; width: 70%; margin-bottom: 0.5em; border: 1px solid #e0e0e0; border-radius: 4px; padding: 0.4em; }
+        #note { width: 100%; border-radius: 6px; border: 1px solid #e0e0e0; padding: 0.7em; font-size: 1.05em; margin-bottom: 0.7em; }
+    </style>
+</head>
+<body>
+    <div class="main-container" style="display:flex;flex-direction:column;height:98vh;max-width:100vw;">
+        <!-- Top bar (optional, can add global actions here) -->
+        <div style="height:3.2em;"></div>
+        <div style="flex:1;display:flex;min-height:0;">
+            <!-- Sidebar: Notebooks, Tags, Trash -->
+            <div class="sidebar" style="width:220px;min-width:180px;max-width:260px;background:#f4f6fa;border-right:1px solid #e0e0e0;display:flex;flex-direction:column;overflow-y:auto;">
+                <div style="padding:1.2em 1em 0.5em 1.2em;">
+                    <h2 style="font-size:1.1em;margin:0 0 1.2em 0;letter-spacing:1px;color:#444;">NOTEBOOKS</h2>
+                    <div style="margin-bottom:1.2em;cursor:pointer;padding:0.3em 0;" onclick="showAllNotes()">
+                        <b id="allNotesBtn">All notes</b>
+                    </div>
+                    <div style="margin-bottom:1.2em;cursor:pointer;padding:0.3em 0;" onclick="showTrash()">
+                        <b id="trashBtn">Trash</b> <span id="trashCount" style="color:#888;font-size:0.9em;"></span>
+                    </div>
+                    <div style="margin-bottom:1.2em;">
+                        <b>Tags</b> <span style="color:#bbb;font-size:0.9em;">(coming soon)</span>
+                    </div>
+                    
+                    <!-- Welcome & Tips Section -->
+                    <div style="margin-top:2em;padding-top:1em;border-top:1px solid #e0e0e0;">
+                        <h3 style="font-size:0.95em;margin:0 0 0.8em 0;color:#666;">WELCOME</h3>
+                        <div style="font-size:0.8em;color:#666;line-height:1.4;">
+                            <p style="margin:0 0 0.8em 0;"><b>AI Voice Notes Workspace</b> - Demo prototype for voice note-taking.</p>
+                            
+                            <div style="background:#fff3cd;border-left:3px solid #ffc107;padding:0.5em;margin-bottom:0.8em;font-size:0.85em;color:#856404;">
+                                <b>Suggestion:</b> Use <b>Google Chrome</b> for best experience.
+                            </div>
+                            
+                            <div style="margin-bottom:1em;">
+                                <b style="color:#555;">Tips for best results:</b>
+                                <ul style="margin:0.3em 0 0 1em;padding:0;font-size:0.75em;">
+                                    <li>Wear earphones, keep mic close</li>
+                                    <li>Speak clearly, avoid background noise</li>
+                                    <li>Record at least 2-3 seconds</li>
+                                    <li>Check microphone permissions</li>
+                                </ul>
+                            </div>
+                            
+                            <div style="margin-bottom:1em;">
+                                <b style="color:#555;">Shortcuts:</b>
+                                <ul style="margin:0.3em 0 0 1em;padding:0;font-size:0.75em;">
+                                    <li><b>Ctrl+Alt+N</b>: New note</li>
+                                    <li><b>Ctrl+F</b>: Search notes</li>
+                                    <li><b>Ctrl+↑/↓</b>: Prev/Next note</li>
+                                    <li><b>Ctrl+R</b>: Start/Stop recording</li>
+                                    <li><b>Ctrl+Alt+T</b>: Start/Stop Live Transcribe</li>
+                                </ul>
+                            </div>
+                            
+                            <div style="background:#e3f2fd;border-left:3px solid #2196f3;padding:0.5em;margin-bottom:0.8em;font-size:0.85em;color:#1565c0;">
+                                <b>💡 Voice Control Tip:</b><br>
+                                During Live Transcribe, say <b>"stop live"</b> to stop transcription without touching any buttons!
+                            </div>
+                            
+                            <div>
+                                <b style="color:#555;">Advanced Voice Commands:</b>
+                                <ul style="margin:0.3em 0 0 1em;padding:0;font-size:0.75em;">
+                                    <li><b>"start live"</b>: Begin live transcription</li>
+                                    <li><b>"stop live"</b>: End live transcription (hands-free!)</li>
+                                    <li><b>"new note"</b>: Create a new note</li>
+                                    <li><b>"search [title]"</b>: Search for notes by title</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- Middle: Note list, search, new note -->
+            <div style="width:320px;min-width:260px;max-width:400px;background:#f8f9fa;border-right:1px solid #e0e0e0;display:flex;flex-direction:column;">
+                <div style="padding:1.2em 1em 0.5em 1.2em;">
+                    <button onclick="createNewNote()" style="width:100%;margin-bottom:1em;">+ New Note</button>
+                    <div style="display:flex;gap:0.5em;margin-bottom:0.7em;align-items:center;">
+                        <input id="searchNotes" type="text" placeholder="Search notes..." style="flex:1;padding:0.4em;border-radius:4px;border:1px solid #e0e0e0;font-size:1em;" oninput="renderNotesList()" />
+                        <select id="searchType" style="padding:0.4em;border-radius:4px;border:1px solid #e0e0e0;font-size:1em;background:white;" onchange="renderNotesList()">
+                            <option value="both">All</option>
+                            <option value="title">Title</option>
+                            <option value="content">Content</option>
+                        </select>
+                    </div>
+                    <input id="dateFilter" type="date" style="width:100%;margin-bottom:1em;padding:0.4em;border-radius:4px;border:1px solid #e0e0e0;font-size:1em;" onchange="renderNotesList()" />
+                </div>
+                <ul id="notesList" class="notes-list" style="flex:1;overflow-y:auto;margin:0 0.5em 0.5em 0.5em;"></ul>
+            </div>
+            <!-- Main area: Editor, controls -->
+            <div class="main-area" style="flex:1;display:flex;flex-direction:column;min-width:0;">
+                <div style="padding:1.2em 2em 0.5em 2em;display:flex;align-items:center;gap:1.2em;">
+                    <input id="noteName" type="text" placeholder="Note title..." style="font-size:1.2em;width:60%;margin-bottom:0.5em;border:1px solid #e0e0e0;border-radius:4px;padding:0.4em;" oninput="autoSaveNote()" />
+                    <button id="startBtn" onclick="startRecording()">Start Recording</button>
+                    <button id="pauseBtn" onclick="pauseRecording()" style="display:none;">Pause</button>
+                    <button id="continueBtn" onclick="continueRecording()" style="display:none;">Continue</button>
+                    <button id="resumeBtn" onclick="resumeAfterReload()" style="display:none;">Continue</button>
+                    <button id="stopBtn" onclick="stopRecording()" style="display:none;">Stop</button>
+                    <button id="resetBtn" onclick="resetNote()" style="display:none;">Reset</button>
+                </div>
+                <div class="note-box" style="flex:1;display:flex;flex-direction:column;min-height:0;">
+                    <!-- Quill Rich Text Editor -->
+                    <div id="quill-editor" style="min-height: 300px; background: white; border: 1px solid #e0e0e0; border-radius: 4px;flex:1;"></div>
+                    <div style="margin: 0.5em 0 0.7em 0;">
+                        <span style="font-size:0.98em; color:#888; margin-right:0.7em;">Quick symbols:</span>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol('.')">.</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol(',')">,</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol(':')">:</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol(';')">;</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol('!')">!</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol('?')">?</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol('&quot;')">&quot;</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol('&#39;')">&#39;</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol('(')">(</button>
+                        <button type="button" class="symbol-btn" onclick="insertSymbol(')')">)</button>
+                    </div>
+                    <div style="margin-bottom:1em;">
+                        <button onclick="saveNote()">Save Note Locally</button>
+                        <span style="margin-left:0.7em;"></span>
+                        <div style="display:inline-block;position:relative;">
+                            <button id="exportDropdownBtn" onclick="toggleExportDropdown()" style="margin-left:0.5em;">Export Note ▼</button>
+                            <div id="exportDropdown" style="display:none;position:absolute;z-index:10;left:0;top:110%;background:#fff;border:1px solid #e0e0e0;border-radius:6px;box-shadow:0 2px 8px #0002;min-width:160px;">
+                                <button onclick="exportPDF();hideExportDropdown();" style="width:100%;text-align:left;padding:0.7em 1em;border:none;background:none;color:#1976d2;">📄 Export as PDF</button>
+                                <button onclick="exportWord();hideExportDropdown();" style="width:100%;text-align:left;padding:0.7em 1em;border:none;background:none;color:#1976d2;">📝 Export as Word</button>
+                                <button onclick="exportEmail();hideExportDropdown();" style="width:100%;text-align:left;padding:0.7em 1em;border:none;background:none;color:#1976d2;">✉️ Send via Email</button>
+                            </div>
+                        </div>
+                        <button id="liveTranscribeBtn" type="button" style="margin-left:1em;">🎙️ Live Transcribe</button>
+                        <span id="liveTranscribeStatus" style="margin-left:0.7em;color:#1976d2;font-size:0.98em;"></span>
+                        <span id="status"></span>
+                    </div>
+                </div>
+                <div id="microphoneSection" style="margin: 1em 0 0.5em 0;">
+                    <button id="micBtn" title="Voice command (try: 'new note', 'search ...', 'next note', 'previous note', 'start recording', 'stop recording')" style="border-radius:50%;width:2.3em;height:2.3em;font-size:1.3em;background:#f4f6fa;color:#1976d2;border:1px solid #e0e0e0;cursor:pointer;vertical-align:middle;">🎤</button>
+                    <span id="voiceStatus" style="font-size:0.97em;color:#888;margin-left:0.5em;">Initializing...</span>
+                </div>
+                <div style="font-size:0.85em;color:#666;margin-bottom:0.5em;">
+                    <strong>Voice Commands:</strong><br>
+                    "new note", "search [title]", "next note", "previous note", "start recording", "stop recording", "start live", "stop live"
+                </div>
+                <div id="browserCompatibility" style="font-size:0.8em;color:#888;margin-bottom:1em;padding:0.5em;background:#f9f9f9;border-radius:4px;display:none;">
+                    <strong>Browser Status:</strong><br>
+                    <span id="compatStatus"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+// Quill Rich Text Editor Global Variables
+let quill;
+
+// Initialize Quill Editor
+function initializeQuill() {
+    if (typeof Quill !== 'undefined') {
+        quill = new Quill('#quill-editor', {
+            theme: 'snow',
+            modules: {
+                toolbar: [
+                    [{ 'header': [1, 2, 3, false] }],
+                    ['bold', 'italic', 'underline', 'strike'],
+                    [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+                    [{ 'color': [] }, { 'background': [] }],
+                    ['clean']
+                ]
+            },
+            placeholder: 'Start writing your note...'
+        });
+        
+        // Listen for text changes to auto-save
+        quill.on('text-change', function() {
+            autoSaveNote();
+        });
+        
+        console.log('Quill editor initialized successfully');
+    } else {
+        console.error('Quill library not loaded');
+    }
+}
+
+// Helper functions to work with Quill content
+function getQuillContent() {
+    if (quill) {
+        return quill.root.innerHTML;
+    }
+    return document.getElementById('note').value;
+}
+
+function setQuillContent(html) {
+    if (quill) {
+        quill.root.innerHTML = html;
+    } else {
+        const noteEl = document.getElementById('note');
+        if (noteEl) {
+            noteEl.value = html.replace(/<[^>]+>/g, ''); // Strip HTML for fallback
+        }
+    }
+}
+
+function getQuillText() {
+    if (quill) {
+        return quill.getText();
+    }
+    const noteEl = document.getElementById('note');
+    return noteEl ? noteEl.value : '';
+}
+
+function appendTextToQuill(text) {
+    if (quill) {
+        // Get current length and insert at the end
+        const currentLength = quill.getLength();
+        const prefix = currentLength > 1 ? '\n' : '';
+        quill.insertText(currentLength - 1, prefix + text);
+    } else {
+        // Fallback to textarea
+        const noteArea = document.getElementById('note');
+        noteArea.value += (noteArea.value ? '\n' : '') + text;
+    }
+}
+
+function insertSymbol(symbol) {
+    if (quill) {
+        // Insert symbol at current cursor position
+        const selection = quill.getSelection();
+        if (selection) {
+            quill.insertText(selection.index, symbol);
+            // Move cursor after the inserted symbol
+            quill.setSelection(selection.index + symbol.length);
+        } else {
+            // If no selection, insert at end
+            const length = quill.getLength();
+            quill.insertText(length - 1, symbol);
+        }
+        quill.focus(); // Keep focus on editor
+    } else {
+        // Fallback for textarea
+        const noteArea = document.getElementById('note');
+        const cursorPos = noteArea.selectionStart;
+        const textBefore = noteArea.value.substring(0, cursorPos);
+        const textAfter = noteArea.value.substring(noteArea.selectionEnd);
+        noteArea.value = textBefore + symbol + textAfter;
+        noteArea.selectionStart = noteArea.selectionEnd = cursorPos + symbol.length;
+        noteArea.focus();
+    }
+    autoSaveNote();
+}
+
+// Export as PDF using html2pdf.js
+function exportPDF() {
+    try {
+        if (typeof html2pdf === 'undefined') {
+            alert('PDF export library not loaded. Please refresh the page and try again.');
+            return;
+        }
+        const noteNameEl = document.getElementById('noteName');
+        const noteTitle = noteNameEl ? (noteNameEl.value || 'Untitled') : 'Untitled';
+        const noteContent = getQuillContent();
+        const plainText = getQuillText();
+        
+        if (!plainText.trim()) {
+            alert('Note is empty. Please add some content before exporting.');
+            return;
+        }
+        
+        const element = document.createElement('div');
+        element.innerHTML = `<h2>${noteTitle}</h2><div style="font-family: Arial, sans-serif; line-height: 1.6;">${noteContent}</div>`;
+        
+        const opt = {
+            margin: 0.5,
+            filename: noteTitle + '.pdf',
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+        };
+        
+        html2pdf().from(element).set(opt).save().then(() => {
+            console.log('PDF exported successfully');
+        }).catch((error) => {
+            console.error('PDF Export Error:', error);
+            alert('Error generating PDF: ' + error.message);
+        });
+    } catch (error) {
+        console.error('PDF Export Error:', error);
+        alert('Error exporting PDF: ' + error.message);
+    }
+}
+
+// Export as Word using html-docx-js
+function exportWord() {
+    try {
+        if (typeof htmlDocx === 'undefined') {
+            alert('Word export library not loaded. Please refresh the page and try again.');
+            return;
+        }
+        const noteNameEl = document.getElementById('noteName');
+        const noteTitle = noteNameEl ? (noteNameEl.value || 'Untitled') : 'Untitled';
+        const noteContent = getQuillContent();
+        const plainText = getQuillText();
+        
+        if (!plainText.trim()) {
+            alert('Note is empty. Please add some content before exporting.');
+            return;
+        }
+        
+        const contentHtml = `<h1>${noteTitle}</h1><div>${noteContent}</div>`;
+        const converted = htmlDocx.asBlob(contentHtml);
+        
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(converted);
+        a.download = noteTitle + '.rtf';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        
+        // Clean up the URL object
+        setTimeout(() => URL.revokeObjectURL(a.href), 100);
+    } catch (error) {
+        console.error('Word Export Error:', error);
+        alert('Error exporting Word document: ' + error.message);
+    }
+}
+
+// Send via Email (mailto link)  
+function exportEmail() {
+    const noteNameEl = document.getElementById('noteName');
+    const noteTitle = noteNameEl ? (noteNameEl.value || 'Untitled') : 'Untitled';
+    const plainText = getQuillText();
+    const mailto = `mailto:?subject=${encodeURIComponent(noteTitle)}&body=${encodeURIComponent(plainText)}`;
+    window.location.href = mailto;
+}
+
+// Export dropdown logic
+function toggleExportDropdown() {
+    const dd = document.getElementById('exportDropdown');
+    if (dd.style.display === 'block') {
+        dd.style.display = 'none';
+    } else {
+        dd.style.display = 'block';
+        // Close if click outside
+        setTimeout(() => {
+            document.addEventListener('click', hideExportDropdownOnClick, { once: true });
+        }, 0);
+    }
+}
+
+function hideExportDropdown() {
+    const dd = document.getElementById('exportDropdown');
+    if (dd) dd.style.display = 'none';
+}
+
+function hideExportDropdownOnClick(e) {
+    const btn = document.getElementById('exportDropdownBtn');
+    const dd = document.getElementById('exportDropdown');
+    if (!btn.contains(e.target) && !dd.contains(e.target)) {
+        dd.style.display = 'none';
+    }
+}
+
+// Global variable to track voice search term
+let voiceSearchTerm = '';
+
+// Insert symbol at cursor position in note textarea
+function insertSymbol(symbol) {
+    const textarea = document.getElementById('note');
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const before = textarea.value.substring(0, start);
+    const after = textarea.value.substring(end);
+    textarea.value = before + symbol + after;
+    textarea.selectionStart = textarea.selectionEnd = start + symbol.length;
+    textarea.focus();
+    autoSaveNote();
+}
+// --- Trash Management ---
+let currentView = 'notes'; // 'notes' or 'trash'
+
+function getTrash() {
+    const trash = localStorage.getItem('trashList');
+    return trash ? JSON.parse(trash) : [];
+}
+
+function saveTrash(trash) {
+    localStorage.setItem('trashList', JSON.stringify(trash));
+}
+
+function moveToTrash(noteIdx) {
+    const notes = getNotes();
+    const trash = getTrash();
+    
+    if (notes[noteIdx]) {
+        const deletedNote = notes.splice(noteIdx, 1)[0];
+        deletedNote.deletedAt = new Date().toLocaleString();
+        trash.unshift(deletedNote);
+        
+        saveNotes(notes);
+        saveTrash(trash);
+        updateTrashCount();
+        
+        // Handle current note index
+        if (currentNoteIdx === noteIdx) {
+            currentNoteIdx = 0;
+        } else if (currentNoteIdx > noteIdx) {
+            currentNoteIdx--;
+        }
+        
+        if (notes.length > 0) {
+            selectNote(currentNoteIdx);
+        } else {
+            createNewNote();
+        }
+    }
+}
+
+function restoreFromTrash(trashIdx) {
+    const notes = getNotes();
+    const trash = getTrash();
+    
+    if (trash[trashIdx]) {
+        const restoredNote = trash.splice(trashIdx, 1)[0];
+        delete restoredNote.deletedAt;
+        notes.unshift(restoredNote);
+        
+        saveNotes(notes);
+        saveTrash(trash);
+        updateTrashCount();
+        
+        if (currentView === 'trash') {
+            renderTrashList();
+        }
+    }
+}
+
+function permanentlyDelete(trashIdx) {
+    const trash = getTrash();
+    if (trash[trashIdx] && confirm('Permanently delete this note? This cannot be undone.')) {
+        trash.splice(trashIdx, 1);
+        saveTrash(trash);
+        updateTrashCount();
+        renderTrashList();
+    }
+}
+
+function updateTrashCount() {
+    const trash = getTrash();
+    const countEl = document.getElementById('trashCount');
+    if (countEl) {
+        countEl.textContent = trash.length > 0 ? `(${trash.length})` : '';
+    }
+}
+
+function showAllNotes() {
+    currentView = 'notes';
+    document.getElementById('allNotesBtn').style.color = '#1976d2';
+    document.getElementById('trashBtn').style.color = '';
+    renderNotesList();
+}
+
+function showTrash() {
+    currentView = 'trash';
+    document.getElementById('allNotesBtn').style.color = '';
+    document.getElementById('trashBtn').style.color = '#1976d2';
+    renderTrashList();
+}
+
+function renderTrashList() {
+    const trash = getTrash();
+    const ul = document.getElementById('notesList');
+    if (!ul) return;
+
+    ul.innerHTML = '';
+    
+    trash.forEach((note, idx) => {
+        const li = document.createElement('li');
+        li.className = 'note-list-item';
+        li.innerHTML = `
+            <div style="flex:1;">
+                <span class='note-title'>${note.title || 'Untitled'}</span>
+                <div style="font-size:0.8em;color:#888;">Deleted: ${note.deletedAt}</div>
+            </div>
+            <button onclick='event.stopPropagation();restoreFromTrash(${idx})' title='Restore note' style="margin-right:0.5em;background:#28a745;color:white;border:none;padding:0.2em 0.5em;border-radius:3px;cursor:pointer;">↺</button>
+            <button onclick='event.stopPropagation();permanentlyDelete(${idx})' title='Delete permanently' style="background:#dc3545;color:white;border:none;padding:0.2em 0.5em;border-radius:3px;cursor:pointer;">🗑️</button>
+        `;
+        ul.appendChild(li);
+    });
+    
+    if (trash.length === 0) {
+        ul.innerHTML = '<li style="padding:1em;text-align:center;color:#888;font-style:italic;">Trash is empty</li>';
+    }
+}
+
+// --- Multiple Notes Management ---
+function getNotes() {
+    const notes = localStorage.getItem('notesList');
+    return notes ? JSON.parse(notes) : [];
+}
+
+function saveNotes(notes) {
+    localStorage.setItem('notesList', JSON.stringify(notes));
+}
+
+function renderNotesList() {
+    console.log('Rendering notes list');
+    let allNotes = getNotes();
+    const searchEl = document.getElementById('searchNotes');
+    const searchTypeEl = document.getElementById('searchType');
+    const dateEl = document.getElementById('dateFilter');
+
+    // Get search parameters
+    let searchTerm = '';
+    let searchType = 'both'; // default to 'All'
+    if (searchEl && searchEl.value.trim()) {
+        searchTerm = searchEl.value.toLowerCase().trim();
+    }
+    if (searchTypeEl) {
+        searchType = searchTypeEl.value;
+    }
+
+    // Apply date filter first (this actually removes notes)
+    let notes = allNotes;
+    if (dateEl && dateEl.value) {
+        const date = dateEl.value;
+        console.log('Filtering by date:', date);
+        notes = notes.filter(n => n.timestamp && n.timestamp.includes(date));
+    }
+
+    // For search: sort and highlight instead of filtering
+    let displayNotes = notes;
+    let activeSearch = searchTerm || (voiceSearchTerm && voiceSearchTerm.trim() !== '');
+    
+    if (activeSearch) {
+        // Use voice search term if no manual search
+        const term = searchTerm || (voiceSearchTerm && voiceSearchTerm.toLowerCase());
+        // Sort: matches first, then non-matches
+        displayNotes = [...notes].sort((a, b) => {
+            let aMatch = false;
+            let bMatch = false;
+            if (searchType === 'title') {
+                aMatch = a.title && a.title.toLowerCase().includes(term);
+                bMatch = b.title && b.title.toLowerCase().includes(term);
+            } else if (searchType === 'content') {
+                aMatch = a.content && a.content.toLowerCase().includes(term);
+                bMatch = b.content && b.content.toLowerCase().includes(term);
+            } else { // both (All)
+                aMatch = (a.title && a.title.toLowerCase().includes(term)) || 
+                        (a.content && a.content.toLowerCase().includes(term));
+                bMatch = (b.title && b.title.toLowerCase().includes(term)) || 
+                        (b.content && b.content.toLowerCase().includes(term));
+            }
+            if (aMatch === bMatch) return 0;
+            return aMatch ? -1 : 1; // matches come first
+        });
+    }
+
+    const ul = document.getElementById('notesList');
+    if (!ul) {
+        console.log('Notes list element not found');
+        return;
+    }
+
+    ul.innerHTML = '';
+    console.log('Displaying', displayNotes.length, 'notes');
+
+    displayNotes.forEach((note, idx) => {
+        // Find the real index in the full notes array for select/delete
+        const realIdx = allNotes.findIndex(n => n.timestamp === note.timestamp && n.title === note.title);
+        const li = document.createElement('li');
+        // Check if this note matches current search
+        let isSearchMatch = false;
+        if (activeSearch) {
+            const term = searchTerm || (voiceSearchTerm && voiceSearchTerm.toLowerCase());
+            if (searchType === 'title') {
+                isSearchMatch = note.title && note.title.toLowerCase().includes(term);
+            } else if (searchType === 'content') {
+                isSearchMatch = note.content && note.content.toLowerCase().includes(term);
+            } else { // both (All)
+                isSearchMatch = (note.title && note.title.toLowerCase().includes(term)) || 
+                              (note.content && note.content.toLowerCase().includes(term));
+            }
+        }
+        // Apply classes: selected + search-match highlighting
+        let classes = 'note-list-item';
+        if (realIdx === currentNoteIdx) classes += ' selected';
+        if (isSearchMatch) classes += ' search-match';
+        li.className = classes;
+        li.onclick = function(e) { if (e.target.tagName !== 'BUTTON') selectNote(realIdx); };
+        li.innerHTML = `<span class='note-title'>${note.title || 'Untitled'}</span><span class='note-timestamp'>${note.timestamp}</span><button class='delete-btn' onclick='event.stopPropagation();deleteNote(${realIdx})' title='Delete note'>🗑️</button>`;
+        ul.appendChild(li);
+    });
+}
+
+function createNewNote() {
+    const notes = getNotes();
+    const now = new Date();
+    const note = {
+        title: 'Untitled',
+        content: '',
+        timestamp: now.toLocaleString()
+    };
+    notes.unshift(note);
+    saveNotes(notes);
+    selectNote(0);
+    renderNotesList();
+}
+
+function selectNote(idx) {
+    const notes = getNotes();
+    if (notes[idx]) {
+        currentNoteIdx = idx;
+        
+        // Load content into Quill editor
+        setQuillContent(notes[idx].content);
+        
+        // Also update hidden textarea for compatibility
+        const noteEl = document.getElementById('note');
+        if (noteEl) {
+            noteEl.value = notes[idx].content;
+        }
+        
+        // Set title in visible input
+        const noteNameEl = document.getElementById('noteName');
+        if (noteNameEl) {
+            noteNameEl.value = notes[idx].title;
+            noteNameEl.style.display = 'inline-block';
+        }
+        
+        // Update title display if exists
+        const noteTitleEl = document.getElementById('noteTitle');
+        if (noteTitleEl) {
+            noteTitleEl.textContent = 'Your Note:';
+        }
+        
+        renderNotesList();
+    }
+}
+
+function deleteNote(idx) {
+    if (currentView === 'notes') {
+        moveToTrash(idx);
+        renderNotesList();
+    } else {
+        permanentlyDelete(idx);
+    }
+}
+
+let currentNoteIdx = 0;
+
+// --- All app logic in one script block ---
+function autoSaveNote() {
+    // Save current note content and title to notesList
+    const notes = getNotes();
+    if (notes[currentNoteIdx]) {
+        // Get content from Quill editor
+        notes[currentNoteIdx].content = getQuillContent();
+        
+        // Get title safely
+        const noteNameEl = document.getElementById('noteName');
+        notes[currentNoteIdx].title = noteNameEl ? (noteNameEl.value || 'Untitled') : 'Untitled';
+        notes[currentNoteIdx].timestamp = new Date().toLocaleString();
+        
+        // Also sync to hidden textarea for compatibility
+        const noteEl = document.getElementById('note');
+        if (noteEl) {
+            noteEl.value = getQuillText();
+        }
+        
+        saveNotes(notes);
+        renderNotesList();
+    }
+}
+
+function restoreNote() {
+    // On load, restore notes list and select first note if exists
+    let notes = getNotes();
+    if (notes.length > 0) {
+        currentNoteIdx = 0;
+        
+        // Load content into Quill editor
+        setQuillContent(notes[0].content);
+        
+        // Set title in visible input
+        const noteNameEl = document.getElementById('noteName');
+        if (noteNameEl) {
+            noteNameEl.value = notes[0].title;
+            noteNameEl.style.display = 'inline-block';
+        }
+        
+        // Update hidden textarea for backward compatibility
+        const noteEl = document.getElementById('note');
+        if (noteEl) {
+            noteEl.value = notes[0].content;
+        }
+    } else {
+        // Create default "Untitled" note if no notes exist
+        const defaultNote = {
+            title: 'Untitled',
+            content: '',
+            timestamp: new Date().toLocaleString()
+        };
+        notes.push(defaultNote);
+        saveNotes(notes);
+        currentNoteIdx = 0;
+        
+        // Initialize empty Quill editor
+        setQuillContent('');
+        
+        // Set title in visible input
+        const noteNameEl = document.getElementById('noteName');
+        if (noteNameEl) {
+            noteNameEl.value = 'Untitled';
+            noteNameEl.style.display = 'inline-block';
+        }
+        
+        // Update hidden textarea for backward compatibility
+        const noteEl = document.getElementById('note');
+        if (noteEl) {
+            noteEl.value = '';
+        }
+    }
+    renderNotesList();
+}
+
+function resetNote() {
+    // Clear Quill editor
+    setQuillContent('');
+    
+    // Clear hidden textarea
+    const noteEl = document.getElementById('note');
+    if (noteEl) {
+        noteEl.value = '';
+    }
+    
+    // Clear note title
+    const noteNameEl = document.getElementById('noteName');
+    if (noteNameEl) {
+        noteNameEl.value = '';
+        noteNameEl.style.display = 'none';
+    }
+    
+    // Remove current note from notesList
+    let notes = getNotes();
+    if (notes.length > 0) {
+        notes.splice(currentNoteIdx, 1);
+        saveNotes(notes);
+        if (notes.length > 0) {
+            currentNoteIdx = 0;
+            selectNote(0);
+        } else {
+            renderNotesList();
+        }
+    }
+    document.getElementById('status').textContent = '';
+    updateButtons(false, false);
+    showResumeIfNeeded();
+}
+
+let mediaRecorder;
+let audioChunks = [];
+let isRecording = false;
+let isPaused = false;
+let stream;
+
+function saveNote() {
+    var note = getQuillContent() || getQuillText();
+    if (!note || note.trim() === '') {
+        const statusEl = document.getElementById('status');
+        if (statusEl) {
+            statusEl.textContent = 'No note to save.';
+        }
+        return;
+    }
+    // Download note as a .txt file locally
+    var blob = new Blob([note], { type: 'text/plain' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'note.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    document.getElementById('status').textContent = 'Note downloaded!';
+}
+
+function updateButtons(recording, paused) {
+    document.getElementById('startBtn').style.display = (!recording && !paused) ? 'inline-block' : 'none';
+    document.getElementById('pauseBtn').style.display = (recording && !paused) ? 'inline-block' : 'none';
+    document.getElementById('continueBtn').style.display = paused ? 'inline-block' : 'none';
+    document.getElementById('stopBtn').style.display = (recording || paused) ? 'inline-block' : 'none';
+}
+
+function startRecording(append) {
+    navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(audioStream => {
+            stream = audioStream;
+            
+            // Use browser-supported audio format (prefer webm, fallback to others)
+            let mimeType = '';
+            if (MediaRecorder.isTypeSupported('audio/webm')) {
+                mimeType = 'audio/webm';
+            } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
+                mimeType = 'audio/ogg';
+            } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                mimeType = 'audio/mp4';
+            }
+            
+            console.log('Using MIME type:', mimeType || 'default');
+            mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+            audioChunks = [];
+            
+            mediaRecorder.ondataavailable = event => {
+                if (event.data.size > 0) {
+                    audioChunks.push(event.data);
+                }
+            };
+            mediaRecorder.onstop = () => {
+                // Use the actual recorded MIME type
+                const recordedMimeType = mediaRecorder.mimeType || mimeType || 'audio/webm';
+                const audioBlob = new Blob(audioChunks, { type: recordedMimeType });
+                console.log('Recording stopped, blob type:', recordedMimeType, 'size:', audioBlob.size);
+                sendAudioToServer(audioBlob, append);
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                }
+                isRecording = false;
+                isPaused = false;
+                updateButtons(false, false);
+                showResumeIfNeeded();
+            };
+            mediaRecorder.start(1000);
+            isRecording = true;
+            isPaused = false;
+            updateButtons(true, false);
+            document.getElementById('status').textContent = 'Recording...';
+        })
+        .catch(err => {
+            document.getElementById('status').textContent = 'Error accessing microphone: ' + err.message;
+        });
+}
+
+function pauseRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.pause();
+        isPaused = true;
+        isRecording = false;
+        updateButtons(false, true);
+        document.getElementById('status').textContent = 'Recording paused. Transcribing current audio...';
+        // Transcribe current audio chunks for preview
+        if (audioChunks.length > 0) {
+            const recordedMimeType = mediaRecorder.mimeType || 'audio/webm';
+            const currentBlob = new Blob(audioChunks, { type: recordedMimeType });
+            transcribePreview(currentBlob);
+        } else {
+            document.getElementById('status').textContent = 'Recording paused. No audio to transcribe yet. Click Continue to resume.';
+        }
+    }
+}
+
+function transcribePreview(audioBlob) {
+    const formData = new FormData();
+    // Use appropriate extension based on blob type
+    const ext = audioBlob.type.includes('webm') ? 'webm' : 
+                audioBlob.type.includes('ogg') ? 'ogg' : 
+                audioBlob.type.includes('mp4') ? 'mp4' : 'wav';
+    formData.append('audio', audioBlob, `preview.${ext}`);
+    fetch('/transcribe', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.text) {
+            // Append preview transcription to existing note for preview only
+            appendTextToQuill(data.text);
+            autoSaveNote();
+            document.getElementById('status').innerHTML = 
+                '<b>Recording paused.</b> Preview transcription appended above. Click Continue to add more or Stop to finish.';
+        } else {
+            document.getElementById('status').innerHTML = 
+                '<b>Recording paused.</b> Could not transcribe current audio. Click Continue to add more or Stop to finish.';
+        }
+    })
+    .catch(err => {
+        document.getElementById('status').textContent = 'Recording paused. Transcription preview failed. Click Continue to resume.';
+    });
+}
+
+function continueRecording() {
+    if (mediaRecorder && mediaRecorder.state === 'paused') {
+        mediaRecorder.resume();
+        isRecording = true;
+        isPaused = false;
+        updateButtons(true, false);
+        document.getElementById('status').textContent = 'Recording resumed...';
+    }
+}
+
+function stopRecording() {
+    if (mediaRecorder && (mediaRecorder.state === 'recording' || mediaRecorder.state === 'paused')) {
+        mediaRecorder.stop();
+        document.getElementById('status').textContent = 'Processing...';
+    }
+}
+
+// Patch recorder.js's sendAudioToServer to show backend error details and user guidance
+window.sendAudioToServer = function(audioBlob, append) {
+    const formData = new FormData();
+    // Use appropriate extension based on blob type
+    const ext = audioBlob.type.includes('webm') ? 'webm' : 
+                audioBlob.type.includes('ogg') ? 'ogg' : 
+                audioBlob.type.includes('mp4') ? 'mp4' : 'wav';
+    formData.append('audio', audioBlob, `note.${ext}`);
+    fetch('/transcribe', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.text) {
+            // Always append new transcription to the note
+            appendTextToQuill(data.text);
+            autoSaveNote();
+            document.getElementById('status').innerHTML =
+                '<b>Transcription complete.</b> You can also correct the note manually below if you see any error.';
+            renderNotesList();
+        } else {
+            document.getElementById('status').innerHTML =
+                '<b>Transcription failed. Try again.</b><br>' +
+                'You can also correct the note manually below.<br>' +
+                'Tips: <ul style="margin:0 0 0 1em;padding:0;">' +
+                '<li>Wear earphones and keep the mic close to your mouth.</li>' +
+                '<li>Speak clearly and avoid background noise.</li>' +
+                '<li>Record at least 2-3 seconds of audio.</li>' +
+                '<li>Check your microphone permissions.</li>' +
+                '</ul>';
+        }
+    })
+    .catch(err => {
+        document.getElementById('status').textContent = 'Transcription error: ' + err;
+    });
+}
+
+// --- Keyboard Shortcuts ---
+function initKeyboardShortcuts() {
+    console.log('Setting up keyboard shortcuts...');
+    document.addEventListener('keydown', function(e) {
+        // Always prevent browser default for our shortcuts
+        const isInput = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+        
+        console.log('Key event:', {
+            key: e.key,
+            ctrlKey: e.ctrlKey,
+            target: e.target.tagName,
+            isInput: isInput
+        });
+        
+        // Ctrl+Alt+N: New note
+        if (e.ctrlKey && e.altKey && (e.key === 'n' || e.key === 'N')) {
+            // Prevent browser new tab as early as possible
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            console.log('Ctrl+Alt+N pressed - creating new note');
+            createNewNote();
+            return false;
+        }
+        // Ctrl+F: Focus search
+        if (e.ctrlKey && (e.key === 'f' || e.key === 'F')) {
+            // Prevent browser find as early as possible
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            console.log('Ctrl+F pressed - focusing search');
+            const searchBox = document.getElementById('searchNotes');
+            if (searchBox) {
+                searchBox.focus();
+                searchBox.select();
+            }
+            return false;
+        }
+        // Ctrl+R: Start/Stop recording
+        if (e.ctrlKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
+            // Prevent browser reload as early as possible
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            console.log('Ctrl+R pressed - toggle recording');
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+            return false;
+        }
+        // Ctrl+Alt+T: Start/Stop Live Transcribe
+        if (e.ctrlKey && e.altKey && (e.key === 't' || e.key === 'T')) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            console.log('Ctrl+Alt+T pressed - toggle live transcribe');
+            const btn = document.getElementById('liveTranscribeBtn');
+            if (btn) btn.click();
+            return false;
+        }
+        // Only handle navigation when not in input fields
+        if (isInput) {
+            return;
+        }
+        // Ctrl+ArrowDown: Next note
+        if (e.ctrlKey && e.key === 'ArrowDown') {
+            // Prevent browser scroll as early as possible
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            console.log('Ctrl+Down pressed - next note');
+            const notes = getNotes();
+            if (notes.length > 1 && currentNoteIdx < notes.length - 1) {
+                selectNote(currentNoteIdx + 1);
+            }
+            return false;
+        }
+        // Ctrl+ArrowUp: Previous note
+        if (e.ctrlKey && e.key === 'ArrowUp') {
+            // Prevent browser scroll as early as possible
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            console.log('Ctrl+Up pressed - previous note');
+            const notes = getNotes();
+            if (notes.length > 1 && currentNoteIdx > 0) {
+                selectNote(currentNoteIdx - 1);
+            }
+            return false;
+        }
+    }, true); // Use capture phase to intercept before browser
+    console.log('Keyboard shortcuts setup complete');
+}
+
+function addShortcutHelp() {
+    const sidebar = document.querySelector('.sidebar');
+    if (sidebar) {
+        sidebar.title =
+            'Shortcuts:\n' +
+            'Ctrl+Alt+N: New note\n' +
+            'Ctrl+F: Search notes\n' +
+            'Ctrl+↑/↓: Prev/Next note\n' +
+            'Ctrl+R: Start/Stop recording\n' +
+            'Ctrl+T: Start/Stop Live Transcribe';
+    }
+}
+
+// --- Voice Command Support ---
+let voiceRecognition;
+let voiceListening = false;
+
+function setupVoiceCommands() {
+    console.log('Setting up voice commands...');
+    
+    // Check if speech recognition is supported
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        console.log('SpeechRecognition not supported in this browser');
+        const statusEl = document.getElementById('voiceStatus');
+        const micBtn = document.getElementById('micBtn');
+        const micSection = document.getElementById('microphoneSection');
+        
+        if (statusEl) statusEl.innerHTML = '<span style="color:#dc3545;">Voice commands not available (use Chrome/Edge)</span>';
+        if (micBtn) micBtn.disabled = true;
+        if (micBtn) micBtn.style.opacity = '0.5';
+        if (micBtn) micBtn.style.cursor = 'not-allowed';
+        if (micSection) micSection.title = 'Voice commands require Chrome or Edge browser';
+        return false;
+    }
+    
+    // Check if we're on HTTPS or localhost (required for speech recognition)
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        console.log('Speech recognition requires HTTPS or localhost');
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Voice requires HTTPS';
+        return false;
+    }
+    
+    try {
+        voiceRecognition = new SpeechRecognition();
+        voiceRecognition.lang = 'en-US';
+        voiceRecognition.interimResults = false;
+        voiceRecognition.maxAlternatives = 1;
+        voiceRecognition.continuous = false;
+        
+        console.log('Voice recognition initialized successfully');
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.innerHTML = '<span style="color:#28a745;">Voice commands ready</span>';
+        
+    } catch (e) {
+        console.error('Failed to initialize voice recognition:', e);
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Voice setup failed';
+        return false;
+    }
+    
+    voiceRecognition.onresult = function(event) {
+        const transcript = event.results[0][0].transcript.trim().toLowerCase();
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Heard: ' + transcript;
+        handleVoiceCommand(transcript);
+        voiceListening = false;
+        updateMicButton();
+    };
+    
+    voiceRecognition.onstart = function() {
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Listening... (speak now)';
+    };
+    
+    voiceRecognition.onend = function() {
+        console.log('Voice recognition ended');
+        voiceListening = false;
+        updateMicButton();
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl && statusEl.textContent.includes('Listening')) {
+            statusEl.textContent = 'Ready for voice commands';
+        }
+    };
+    
+    voiceRecognition.onerror = function(event) {
+        console.error('Voice recognition error:', event.error, event);
+        const statusEl = document.getElementById('voiceStatus');
+        voiceListening = false;
+        updateMicButton();
+        
+        let errorMsg = 'Voice command failed';
+        switch(event.error) {
+            case 'network':
+                errorMsg = 'Network error - check internet connection';
+                break;
+            case 'not-allowed':
+                errorMsg = 'Microphone permission denied';
+                break;
+            case 'no-speech':
+                errorMsg = 'No speech detected - try again';
+                break;
+            case 'audio-capture':
+                errorMsg = 'Microphone not available';
+                break;
+            case 'service-not-allowed':
+                errorMsg = 'Speech service blocked by browser';
+                break;
+            default:
+                errorMsg = 'Voice error: ' + event.error;
+        }
+        
+        if (statusEl) statusEl.textContent = errorMsg;
+        
+        // Auto-clear error message after 3 seconds
+        setTimeout(() => {
+            if (statusEl && statusEl.textContent === errorMsg) {
+                statusEl.textContent = 'Click mic to try voice commands';
+            }
+        }, 3000);
+    };
+    
+    return true;
+}
+
+function startVoiceCommand() {
+    if (!voiceRecognition) {
+        if (!setupVoiceCommands()) {
+            const statusEl = document.getElementById('voiceStatus');
+            if (statusEl) statusEl.textContent = 'Voice commands not supported';
+            return;
+        }
+    }
+    
+    try {
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Requesting microphone...';
+        voiceListening = true;
+        updateMicButton();
+        voiceRecognition.start();
+    } catch (e) {
+        console.error('Voice recognition start error:', e);
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Microphone access denied';
+        voiceListening = false;
+        updateMicButton();
+    }
+}
+
+function stopVoiceCommand() {
+    if (voiceRecognition && voiceListening) {
+        voiceRecognition.stop();
+        voiceListening = false;
+        updateMicButton();
+        const statusEl = document.getElementById('voiceStatus');
+        if (statusEl) statusEl.textContent = 'Stopped listening';
+    }
+}
+
+function updateMicButton() {
+    const micBtn = document.getElementById('micBtn');
+    if (micBtn) {
+        micBtn.style.background = voiceListening ? '#1976d2' : '#f4f6fa';
+        micBtn.style.color = voiceListening ? '#fff' : '#1976d2';
+    }
+}
+
+function handleVoiceCommand(cmd) {
+    const statusEl = document.getElementById('voiceStatus');
+    
+    if (cmd.includes('new note')) {
+        createNewNote();
+        if (statusEl) statusEl.textContent = 'Created new note';
+    } else if (cmd.startsWith('search ')) {
+        const q = cmd.replace('search ', '').trim();
+        document.getElementById('searchNotes').value = q;
+        voiceSearchTerm = q;
+        renderNotesList();
+        if (statusEl) statusEl.textContent = 'Searching for: ' + q;
+    } else if (cmd.includes('next note')) {
+        const notes = getNotes();
+        if (notes.length > 1 && currentNoteIdx < notes.length - 1) {
+            selectNote(currentNoteIdx + 1);
+            if (statusEl) statusEl.textContent = 'Next note selected';
+        }
+    } else if (cmd.includes('previous note')) {
+        const notes = getNotes();
+        if (notes.length > 1 && currentNoteIdx > 0) {
+            selectNote(currentNoteIdx - 1);
+            if (statusEl) statusEl.textContent = 'Previous note selected';
+        }
+    } else if (cmd.includes('start recording')) {
+        if (!isRecording) {
+            startRecording();
+            if (statusEl) statusEl.textContent = 'Recording started';
+        }
+    } else if (cmd.includes('stop recording')) {
+        if (isRecording) {
+            stopRecording();
+            if (statusEl) statusEl.textContent = 'Recording stopped';
+        }
+    } else if (cmd.includes('start live')) {
+        // Start live transcribe if not already running
+        if (!noteLiveListening) {
+            startLiveTranscribe();
+            if (statusEl) statusEl.textContent = 'Live transcribe started';
+        }
+    } else if (cmd.includes('stop live')) {
+        // Stop live transcribe if running
+        if (noteLiveListening) {
+            stopLiveTranscribe();
+            if (statusEl) statusEl.textContent = 'Live transcribe stopped';
+        }
+    } else {
+        if (statusEl) statusEl.textContent = 'Unknown command: ' + cmd;
+    }
+}
+
+function setupMicrophoneButton() {
+    console.log('Setting up microphone button...');
+    const micBtn = document.getElementById('micBtn');
+    console.log('Mic button element:', micBtn);
+    
+    if (micBtn) {
+        // Only add click listener if voice recognition is supported
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            console.log('Voice commands disabled - SpeechRecognition not supported');
+            return;
+        }
+        
+        micBtn.addEventListener('click', function(e) {
+            console.log('Mic button clicked!');
+            e.preventDefault();
+            if (!voiceListening) {
+                console.log('Starting voice command...');
+                startVoiceCommand();
+            } else {
+                console.log('Stopping voice command...');
+                stopVoiceCommand();
+            }
+        });
+        console.log('Microphone button setup complete - event listener added');
+    } else {
+        console.error('ERROR: Microphone button not found! Check HTML structure');
+    }
+}
+
+// Placeholder function (was causing initialization to fail)
+function showResumeIfNeeded() {
+    // This function can be used to restore recording state after page reload
+    console.log('Checking for resume state...');
+}
+
+function checkBrowserCompatibility() {
+    const compatDiv = document.getElementById('browserCompatibility');
+    const statusSpan = document.getElementById('compatStatus');
+    
+    if (!compatDiv || !statusSpan) return;
+    
+    const issues = [];
+    const features = [];
+    
+    // Check MediaRecorder
+    if (typeof MediaRecorder === 'undefined') {
+        issues.push('❌ Audio recording not supported');
+    } else {
+        features.push('✅ Audio recording available (use "Start Recording" button)');
+        if (MediaRecorder.isTypeSupported('audio/webm')) {
+            features.push('✅ WebM format supported');
+        } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
+            features.push('✅ OGG format supported');
+        } else {
+            issues.push('⚠️ Limited audio format support');
+        }
+    }
+    
+    // Check SpeechRecognition
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+        issues.push('❌ Voice commands not supported in Firefox');
+        issues.push('💡 Voice commands work in Chrome/Edge only');
+        issues.push('✅ But audio recording still works! Use "Start Recording" button');
+    } else {
+        features.push('✅ Voice commands available (mic button)');
+    }
+    
+    // Always show the compatibility info
+    let chromeSuggestion = '<div style="margin-top:0.5em;font-size:0.98em;color:#856404;"><b>Suggestion:</b> For full functionality, use Google Chrome.</div>';
+    if (issues.length > 0) {
+        statusSpan.innerHTML = features.join('<br>') + (features.length > 0 ? '<br>' : '') + issues.join('<br>') + chromeSuggestion;
+        compatDiv.style.display = 'block';
+        compatDiv.style.background = '#fff3cd';
+        compatDiv.style.borderLeft = '3px solid #ffc107';
+        compatDiv.style.padding = '0.7em';
+    } else {
+        statusSpan.innerHTML = features.join('<br>') + chromeSuggestion;
+        compatDiv.style.display = 'block';
+        compatDiv.style.background = '#d4edda';
+        compatDiv.style.borderLeft = '3px solid #28a745';
+        compatDiv.style.padding = '0.7em';
+    }
+}
+
+// --- Live Transcribe for Note Area ---
+let noteLiveRecognition = null;
+let noteLiveListening = false;
+
+function setupLiveTranscribeButton() {
+    console.log('Setting up live transcribe button...');
+    const btn = document.getElementById('liveTranscribeBtn');
+    const status = document.getElementById('liveTranscribeStatus');
+    console.log('Live transcribe button found:', !!btn);
+    console.log('Live transcribe status found:', !!status);
+    if (!btn || !status) {
+        console.error('Live transcribe elements not found!');
+        return;
+    }
+    
+    // Restore Web Speech API for browsers that support it
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+        btn.disabled = false;
+        btn.style.opacity = '';
+        btn.style.cursor = '';
+        status.textContent = '';
+        btn.onclick = function() {
+            console.log('Live transcribe button clicked! Current state:', noteLiveListening);
+            if (!noteLiveListening) {
+                console.log('Starting live transcribe...');
+                startLiveTranscribe();
+            } else {
+                console.log('Stopping live transcribe...');
+                stopLiveTranscribe();
+            }
+        };
+    } else {
+        // Fallback: Use Vosk backend for offline/live transcription
+        btn.disabled = false;
+        btn.style.opacity = '';
+        btn.style.cursor = '';
+        status.style.color = '#1976d2';
+        status.textContent = 'Offline transcription (all browsers)';
+        let voskRecording = false;
+        let voskStream = null;
+        let voskMediaRecorder = null;
+        let voskChunks = [];
+        btn.onclick = async function() {
+            const noteArea = document.getElementById('note');
+            if (!voskRecording) {
+                // Start recording
+                try {
+                    voskStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                } catch (e) {
+                    status.style.color = '#b00';
+                    status.textContent = 'Microphone error: ' + e.message;
+                    return;
+                }
+                // Use browser-supported format, then convert on backend
+                let mimeType = '';
+                if (MediaRecorder.isTypeSupported('audio/webm')) {
+                    mimeType = 'audio/webm';
+                } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
+                    mimeType = 'audio/ogg';
+                } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                    mimeType = 'audio/mp4';
+                }
+                
+                voskMediaRecorder = new MediaRecorder(voskStream, mimeType ? { mimeType } : undefined);
+                voskChunks = [];
+                voskMediaRecorder.ondataavailable = e => {
+                    if (e.data.size > 0) voskChunks.push(e.data);
+                };
+                voskMediaRecorder.onstop = async () => {
+                    status.textContent = 'Processing...';
+                    const recordedMimeType = voskMediaRecorder.mimeType || mimeType || 'audio/webm';
+                    const audioBlob = new Blob(voskChunks, { type: recordedMimeType });
+                    // Send to regular transcribe endpoint (it handles format conversion)
+                    const formData = new FormData();
+                    const ext = recordedMimeType.includes('webm') ? 'webm' : 
+                               recordedMimeType.includes('ogg') ? 'ogg' : 
+                               recordedMimeType.includes('mp4') ? 'mp4' : 'wav';
+                    formData.append('audio', audioBlob, `note.${ext}`);
+                    try {
+                        const resp = await fetch('/transcribe', { method: 'POST', body: formData });
+                        const data = await resp.json();
+                        if (data.text) {
+                            appendTextToQuill(data.text);
+                            autoSaveNote();
+                        }
+                    } catch (err) {
+                        status.style.color = '#b00';
+                        status.textContent = 'Error: ' + (err.message || err);
+                    }
+                    setTimeout(() => { status.textContent = ''; status.style.color = '#1976d2'; }, 4000);
+                };
+                voskMediaRecorder.start();
+                voskRecording = true;
+                btn.textContent = '⏹️ Stop Live Transcribe';
+                status.textContent = 'Listening (offline)...';
+            } else {
+                // Stop recording
+                if (voskMediaRecorder && voskMediaRecorder.state === 'recording') {
+                    voskMediaRecorder.stop();
+                }
+                if (voskStream) {
+                    voskStream.getTracks().forEach(track => track.stop());
+                }
+                voskRecording = false;
+                btn.textContent = '🎙️ Live Transcribe';
+                status.textContent = 'Stopped';
+                setTimeout(() => { status.textContent = ''; }, 1500);
+            }
+        };
+    }
+}
+
+function startLiveTranscribe() {
+    const btn = document.getElementById('liveTranscribeBtn');
+    const status = document.getElementById('liveTranscribeStatus');
+    
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+        if (status) status.textContent = 'Speech recognition not supported';
+        return;
+    }
+    if (!btn || !status) {
+        console.error('Live transcribe elements not found');
+        return;
+    }
+    
+    noteLiveRecognition = new SpeechRecognition();
+    noteLiveRecognition.lang = 'en-US';
+    noteLiveRecognition.interimResults = true;
+    noteLiveRecognition.continuous = false; // Changed to false for better control
+    
+    noteLiveListening = true;
+    btn.textContent = '⏹️ Stop Live Transcribe';
+    status.style.color = '#1976d2';
+    status.textContent = 'Listening...';
+    
+    let finalTranscript = '';
+    
+    noteLiveRecognition.onresult = function(event) {
+        console.log('Speech result received:', event.results.length, 'results');
+        let interimTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+            const transcript = event.results[i][0].transcript;
+            console.log('Result', i, '- Final:', event.results[i].isFinal, 'Text:', transcript);
+            // Listen for 'stop live' command in transcript
+            if (transcript.toLowerCase().includes('stop live')) {
+                stopLiveTranscribe();
+                if (status) status.textContent = 'Live transcribe stopped (by voice)';
+                return;
+            }
+            if (event.results[i].isFinal) {
+                // Add to note area using Quill-compatible function
+                const trimmedTranscript = transcript.trim();
+                if (trimmedTranscript) {
+                    appendTextToQuill(trimmedTranscript);
+                    console.log('Added to note via Quill:', trimmedTranscript);
+                    autoSaveNote();
+                }
+                status.textContent = 'Listening...';
+            } else {
+                interimTranscript += transcript;
+            }
+        }
+        // Show interim results in status
+        if (interimTranscript) {
+            status.textContent = 'Hearing: ' + interimTranscript;
+        }
+    };
+    
+    noteLiveRecognition.onend = function() {
+        console.log('Speech recognition ended, restarting if still listening...');
+        
+        // Auto-restart if user hasn't clicked stop
+        if (noteLiveListening) {
+            status.textContent = 'Restarting...';
+            setTimeout(() => {
+                if (noteLiveListening) {
+                    try {
+                        noteLiveRecognition.start();
+                        status.textContent = 'Listening...';
+                    } catch (e) {
+                        console.log('Restart failed:', e);
+                    }
+                }
+            }, 100);
+        } else {
+            btn.textContent = '🎙️ Live Transcribe';
+            status.textContent = 'Stopped';
+            setTimeout(() => { status.textContent = ''; }, 1500);
+        }
+    };
+    
+    noteLiveRecognition.onerror = function(event) {
+        console.error('Speech recognition error:', event.error);
+        
+        if (event.error === 'no-speech') {
+            // No speech detected, just restart
+            console.log('No speech detected, continuing...');
+            return;
+        }
+        
+        if (event.error === 'network') {
+            noteLiveListening = false;
+            btn.textContent = '🎙️ Live Transcribe';
+            status.style.color = '#b00';
+            status.textContent = 'Network error - check internet connection';
+            setTimeout(() => { status.textContent = ''; status.style.color = '#1976d2'; }, 3000);
+            return;
+        }
+        
+        // For other errors, try to continue
+        console.log('Error occurred, but will try to continue');
+    };
+    
+    try {
+        noteLiveRecognition.start();
+    } catch (e) {
+        console.error('Failed to start recognition:', e);
+        noteLiveListening = false;
+        btn.textContent = '🎙️ Live Transcribe';
+        status.style.color = '#b00';
+        status.textContent = 'Failed to start: ' + e.message;
+        setTimeout(() => { status.textContent = ''; status.style.color = '#1976d2'; }, 3000);
+    }
+}
+
+function stopLiveTranscribe() {
+    if (noteLiveRecognition && noteLiveListening) {
+        noteLiveListening = false; // Prevent auto-restart
+        noteLiveRecognition.stop();
+    }
+}
+
+// On page load, restore notes and show resume if needed
+window.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM loaded, initializing...');
+    console.log('Browser:', navigator.userAgent);
+    console.log('MediaRecorder supported:', typeof MediaRecorder !== 'undefined');
+    console.log('SpeechRecognition supported:', typeof (window.SpeechRecognition || window.webkitSpeechRecognition) !== 'undefined');
+    
+    try {
+        // Initialize Quill Rich Text Editor first
+        initializeQuill();
+        
+        // Initialize UI
+        updateTrashCount();
+        showAllNotes(); // Start with "All notes" view
+        
+        restoreNote();
+        showResumeIfNeeded();
+        initKeyboardShortcuts();
+        addShortcutHelp();
+        setupMicrophoneButton();
+        setupVoiceCommands();
+        checkBrowserCompatibility();
+        console.log('Initialization complete');
+        
+        // Check for Firefox-specific issues
+        if (navigator.userAgent.toLowerCase().includes('firefox')) {
+            console.log('Firefox detected - checking supported audio formats...');
+            if (typeof MediaRecorder !== 'undefined') {
+                console.log('audio/webm supported:', MediaRecorder.isTypeSupported('audio/webm'));
+                console.log('audio/ogg supported:', MediaRecorder.isTypeSupported('audio/ogg'));
+                console.log('audio/mp4 supported:', MediaRecorder.isTypeSupported('audio/mp4'));
+            }
+        }
+        setupLiveTranscribeButton();
+        
+        // Setup voice search event listener
+        const searchNotesEl = document.getElementById('searchNotes');
+        if (searchNotesEl) {
+            searchNotesEl.addEventListener('input', function() {
+                if (!this.value.trim()) {
+                    voiceSearchTerm = '';
+                    renderNotesList();
+                }
+            });
+        }
+        
+        // Search match styles are now in main CSS
+    } catch (e) {
+        console.error('Initialization failed:', e);
+        alert('Initialization failed: ' + e.message);
+    }
+});
+    </script>
+</body>
+</html>
